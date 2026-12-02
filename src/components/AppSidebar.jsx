@@ -18,6 +18,11 @@ export const utilityMenuItems = [
     icon: <AppstoreOutlined />,
     label: 'Home',
   },
+   {
+    key: '/github-access',
+    icon: <GithubOutlined />,
+    label: 'GitHub Access',
+  },
   {
     key: '/snapshot-upgrade',
     icon: <SwapOutlined />,
@@ -49,22 +54,13 @@ export const utilityMenuItems = [
     icon: <SearchOutlined />,
     label: 'Find dependency',
   },
-  {
-    key: '/repo-tree',
-    icon: <ApartmentOutlined />,
-    label: 'Repo Dependency Tree',
-  },
 
   {
     key: '/jenkins-deploy',
     icon: <CloudServerOutlined />,
     label: 'Jenkins Deploy',
   },
-  {
-    key: '/github-access',
-    icon: <GithubOutlined />,
-    label: 'GitHub Access',
-  },
+ 
 
 ]
 

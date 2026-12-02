@@ -2,6 +2,7 @@ package com.marathas.utility.backend.service;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.StringReader;
 import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -18,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.function.Supplier;
@@ -42,6 +44,12 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.error.YAMLException;
+import org.yaml.snakeyaml.nodes.MappingNode;
+import org.yaml.snakeyaml.nodes.NodeTuple;
+import org.yaml.snakeyaml.nodes.ScalarNode;
+import org.yaml.snakeyaml.nodes.SequenceNode;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -65,6 +73,10 @@ public class GithubOAuthService {
     }
 
     private record RepoTextFile(String path, String sha, String content, String branch) {
+
+    }
+
+    private record WorkflowBranchChange(int start, int end, String event, String replacement) {
 
     }
 
@@ -597,9 +609,15 @@ public class GithubOAuthService {
                 branch);
     }
 
-    private String updateDockerWorkflowForReleaseCut(String workflowContent, String releaseBranch) {
+    String updateDockerWorkflowForReleaseCut(String workflowContent, String releaseBranch) {
+        List<WorkflowBranchChange> branchChanges = findWorkflowBranchChanges(workflowContent, releaseBranch);
+        StringBuilder withUpdatedBranches = new StringBuilder(workflowContent);
+        for (int i = branchChanges.size() - 1; i >= 0; i--) {
+            WorkflowBranchChange change = branchChanges.get(i);
+            withUpdatedBranches.replace(change.start(), change.end(), change.replacement());
+        }
         Pattern pattern = Pattern.compile("(?m)^(\\s*VERSION_TAG\\s*:\\s*\"?)([^\"\\r\\n]+)(\"?\\s*)$");
-        Matcher matcher = pattern.matcher(workflowContent);
+        Matcher matcher = pattern.matcher(withUpdatedBranches);
         StringBuffer sb = new StringBuffer();
         while (matcher.find()) {
             String currentValue = matcher.group(2);
@@ -609,12 +627,76 @@ public class GithubOAuthService {
         }
         matcher.appendTail(sb);
 
-        String updated = sb.toString();
+        return sb.toString();
+    }
+
+    private List<WorkflowBranchChange> findWorkflowBranchChanges(String content, String releaseBranch) {
         String targetBranch = requireValue(releaseBranch, "releaseBranch");
-        // Keep workflow triggers aligned with release cut by targeting the release branch instead of master.
-        return updated.replaceAll(
-            "(?m)^(\\s*branches\\s*:\\s*\\[\\s*[\"']?)master([\"']?\\s*\\]\\s*)$",
-            "$1" + Matcher.quoteReplacement(targetBranch) + "$2");
+        List<WorkflowBranchChange> changes = new ArrayList<>();
+        org.yaml.snakeyaml.nodes.Node root;
+        try {
+            root = new Yaml().compose(new StringReader(content));
+        } catch (YAMLException e) {
+            throw new ResponseStatusException(BAD_REQUEST, "Cannot parse Docker workflow YAML", e);
+        }
+        org.yaml.snakeyaml.nodes.Node triggers = mappingValue(root, "on");
+        for (String event : List.of("push", "pull_request")) {
+            org.yaml.snakeyaml.nodes.Node filters = mappingValue(triggers, event);
+            org.yaml.snakeyaml.nodes.Node branches = mappingValue(filters, "branches");
+            if (!(branches instanceof SequenceNode sequence)) {
+                continue;
+            }
+            if (sequence.getAnchor() != null) {
+                throw new ResponseStatusException(BAD_REQUEST, "Docker workflow branch aliases cannot be updated safely");
+            }
+            for (org.yaml.snakeyaml.nodes.Node branch : sequence.getValue()) {
+                if (!(branch instanceof ScalarNode scalar) || !"master".equals(scalar.getValue())) {
+                    continue;
+                }
+                if (scalar.getAnchor() != null) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Docker workflow branch aliases cannot be updated safely");
+                }
+                int start = content.offsetByCodePoints(0, scalar.getStartMark().getIndex());
+                int end = content.offsetByCodePoints(0, scalar.getEndMark().getIndex());
+                String original = content.substring(start, end);
+                if (!original.equals("master") && !original.equals("\"master\"") && !original.equals("'master'")) {
+                    throw new ResponseStatusException(BAD_REQUEST, "Unsupported Docker workflow branch syntax: " + original);
+                }
+                changes.add(new WorkflowBranchChange(start, end, event, original.replace("master", targetBranch)));
+            }
+        }
+        changes.sort((left, right) -> Integer.compare(left.start(), right.start()));
+        for (int i = 1; i < changes.size(); i++) {
+            if (changes.get(i - 1).end() > changes.get(i).start()) {
+                throw new ResponseStatusException(BAD_REQUEST, "Docker workflow branch aliases cannot be updated safely");
+            }
+        }
+        return changes;
+    }
+
+    private org.yaml.snakeyaml.nodes.Node mappingValue(org.yaml.snakeyaml.nodes.Node node, String key) {
+        if (node instanceof MappingNode mapping) {
+            for (NodeTuple entry : mapping.getValue()) {
+                if (entry.getKeyNode() instanceof ScalarNode scalar && key.equals(scalar.getValue())) {
+                    return entry.getValueNode();
+                }
+            }
+        }
+        return null;
+    }
+
+    List<Map<String, String>> findDockerBranchFindings(String path, String content, String releaseBranch) {
+        List<Map<String, String>> findings = new ArrayList<>();
+        for (WorkflowBranchChange change : findWorkflowBranchChanges(content, releaseBranch)) {
+            Map<String, String> row = new LinkedHashMap<>();
+            row.put("filePath", path);
+            row.put("line", String.valueOf(lineNumberForIndex(content, change.start())));
+            row.put("field", change.event() + ".branches");
+            row.put("currentValue", "master");
+            row.put("newValue", releaseBranch);
+            findings.add(row);
+        }
+        return findings;
     }
 
     private String stripSnapshotSuffix(String version) {
@@ -671,9 +753,31 @@ public class GithubOAuthService {
 
         } catch (ResponseStatusException e) {
             throw e;
+        } catch (HttpClientErrorException e) {
+            throw new ResponseStatusException(e.getStatusCode(), "Failed to create branch: " + e.getMessage(), e);
         } catch (Exception e) {
             throw new ResponseStatusException(NOT_FOUND, "Failed to create branch: " + e.getMessage());
         }
+    }
+
+    String createUniqueReleaseCutBranch(String repoFullName, String sourceBranch, String requestedBranch) {
+        String branch = requireValue(requestedBranch, "releaseCutBranch");
+        for (int attempt = 0; attempt < 4; attempt++) {
+            try {
+                createBranch(repoFullName, sourceBranch, branch);
+                return branch;
+            } catch (ResponseStatusException e) {
+                if (e.getStatusCode().value() != 422 || e.getReason() == null
+                        || !e.getReason().toLowerCase(Locale.ROOT).contains("reference already exists")) {
+                    throw e;
+                }
+                if (attempt == 3) {
+                    throw e;
+                }
+                branch = requestedBranch + "-" + UUID.randomUUID().toString().substring(0, 8);
+            }
+        }
+        throw new IllegalStateException("Unable to create release cut branch");
     }
 
     public Map<String, String> createPullRequest(String repoFullName, String branchName, String title, String body) {
@@ -844,6 +948,7 @@ public class GithubOAuthService {
         String repoFullName = requireValue(request.get("repoFullName"), "repoFullName");
         String sourceBranch = normalizeBranch(request.get("sourceBranch"), "master");
         String jiraTicket = blankToNull(request.get("jiraTicket"));
+        String requestedReleaseCutBranch = requireValue(request.get("releaseCutBranch"), "releaseCutBranch");
 
         String[] ownerRepo = parseOwnerRepo(repoFullName);
         String owner = ownerRepo[0];
@@ -866,10 +971,8 @@ public class GithubOAuthService {
 
         ensureBranchExists(repoFullName, lastReleaseBranch, releaseBranch);
 
-        String releaseCutBranch = "feature/CIN-53810-release-cut";
-        String requestedReleaseCutBranch = releaseCutBranch;
         boolean prRetryUsed = false;
-        createBranch(repoFullName, "master", releaseCutBranch);
+        String releaseCutBranch = createUniqueReleaseCutBranch(repoFullName, "master", requestedReleaseCutBranch);
 
         PomFile featurePomFile = fetchPomFromContents(owner, repo, sourcePomFile.path(), releaseCutBranch);
         if (featurePomFile == null) {
@@ -957,9 +1060,8 @@ public class GithubOAuthService {
                 throw e;
             }
 
-            String retryBranch = releaseCutBranch + "-from-release-"
-                    + LocalDateTime.now().format(DateTimeFormatter.ofPattern("HHmmss"));
-                createBranch(repoFullName, "master", retryBranch);
+            String retryBranch = createUniqueReleaseCutBranch(repoFullName, "master",
+                    releaseCutBranch + "-from-release-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("HHmmss")));
                 prRetryUsed = true;
 
             PomFile retryPomFile = fetchPomFromContents(owner, repo, featurePomFile.path(), retryBranch);
@@ -1007,9 +1109,26 @@ public class GithubOAuthService {
                     dockerWorkflowCommitSha = retryWorkflowCommit.path("commit").path("sha").asText("");
                     dockerWorkflowUpdateStatus = "updated";
                     dockerWorkflowSkipReason = "";
+                } else {
+                    dockerWorkflowPath = retryDockerWorkflow.path();
+                    dockerWorkflowCommitSha = "";
+                    dockerWorkflowUpdateStatus = "no-change";
+                    dockerWorkflowSkipReason = "No Docker workflow updates needed (VERSION_TAG and branch triggers already aligned).";
                 }
-            } catch (Exception retryDockerEx) {
-                log.warn("Retry branch Docker workflow update skipped for {}: {}", repoFullName, retryDockerEx.getMessage());
+            } catch (ResponseStatusException retryException) {
+                if (!isWorkflowScopeForbidden(retryException.getReason())) {
+                    throw retryException;
+                }
+                dockerWorkflowUpdateStatus = "skipped";
+                dockerWorkflowSkipReason = "Token is missing workflow scope. Grant workflow permission to update .github/workflows/Docker.yml.";
+                dockerWorkflowCommitSha = "";
+            } catch (HttpClientErrorException.Forbidden retryException) {
+                if (!isWorkflowScopeForbidden(retryException.getResponseBodyAsString())) {
+                    throw retryException;
+                }
+                dockerWorkflowUpdateStatus = "skipped";
+                dockerWorkflowSkipReason = "Token is missing workflow scope. Grant workflow permission to update .github/workflows/Docker.yml.";
+                dockerWorkflowCommitSha = "";
             }
 
             prBody = buildReleaseCutPrBody(featurePomFile.path(), currentVersion, releaseVersion, dockerWorkflowPath);
@@ -1065,12 +1184,20 @@ public class GithubOAuthService {
 
         String dockerWorkflowPath = ".github/workflows/Docker.yml";
         List<Map<String, String>> dockerSnapshotFindings = new ArrayList<>();
+        List<Map<String, String>> dockerBranchFindings = new ArrayList<>();
+        boolean dockerWorkflowMissing = false;
         try {
-            RepoTextFile dockerWorkflow = fetchDockerWorkflowExact(owner, repo, sourcePomFile.branch());
+            RepoTextFile dockerWorkflow = fetchDockerWorkflowExact(owner, repo, "master");
             dockerWorkflowPath = dockerWorkflow.path();
             dockerSnapshotFindings = findDockerVersionTagSnapshotFindings(dockerWorkflow.path(), dockerWorkflow.content());
+            dockerBranchFindings = findDockerBranchFindings(dockerWorkflow.path(), dockerWorkflow.content(), "release/" + releaseVersion);
         } catch (ResponseStatusException e) {
-            // Keep preview available even if Docker workflow does not exist.
+            if (e.getStatusCode().value() != 404) {
+                throw e;
+            }
+            dockerWorkflowMissing = true;
+        } catch (HttpClientErrorException.NotFound e) {
+            dockerWorkflowMissing = true;
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -1082,6 +1209,9 @@ public class GithubOAuthService {
         result.put("dockerWorkflowPath", dockerWorkflowPath);
         result.put("pomSnapshotFindings", pomSnapshotFindings);
         result.put("dockerSnapshotFindings", dockerSnapshotFindings);
+        result.put("dockerBranchFindings", dockerBranchFindings);
+        result.put("dockerWorkflowSourceBranch", "master");
+        result.put("dockerWorkflowMissing", dockerWorkflowMissing);
         result.put("totalSnapshotFindings", pomSnapshotFindings.size() + dockerSnapshotFindings.size());
         return result;
     }

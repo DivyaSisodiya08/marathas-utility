@@ -30,8 +30,9 @@ public class JenkinsController {
     @GetMapping("/jobs")
     public List<Map<String, String>> getJobs(
             @RequestParam(required = false) String jobPath,
-            @RequestParam(defaultValue = "true") boolean recursive) {
-        return jenkinsService.fetchJobs(jobPath, recursive);
+            @RequestParam(defaultValue = "true") boolean recursive,
+            @RequestParam(defaultValue = "false") boolean root) {
+        return root ? jenkinsService.fetchJobsFromRoot(recursive) : jenkinsService.fetchJobs(jobPath, recursive);
     }
 
     @GetMapping("/builds")

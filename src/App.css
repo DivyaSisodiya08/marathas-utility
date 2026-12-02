@@ -81,6 +81,59 @@
   color: #637083;
 }
 
+.home-deploy-chart {
+  margin-top: 24px;
+  border-top: 3px solid #367bb4;
+  background: linear-gradient(110deg, #f3f8fc, #ffffff 58%, #f5faf6);
+}
+
+.home-deploy-chart .ant-card-head-title {
+  color: #172b4d;
+}
+
+.home-deploy-chart .ant-card-extra {
+  max-width: 55%;
+  overflow: hidden;
+  color: #637083;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.home-deploy-chart-scroll {
+  width: 100%;
+  max-height: 65vh;
+  overflow: auto;
+}
+
+.home-deploy-chart-area {
+  width: 100%;
+  min-height: 220px;
+}
+
+.home-deploy-chart-loading {
+  min-height: 120px;
+}
+
+.home-deploy-status-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  margin-bottom: 16px;
+  color: #435163;
+}
+
+.home-deploy-status-summary>span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.home-deploy-status-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
 .home-module-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));

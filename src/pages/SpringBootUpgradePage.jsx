@@ -848,7 +848,7 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
     }
 
     eligibleSiblings.forEach((key) => startBuild(key))
-    message.success(`Started ${eligibleSiblings.length} sibling build(s)`) 
+    message.success(`Started ${eligibleSiblings.length} sibling build(s)`)
   }
 
   const startBuild = (nodeKey) => {
@@ -991,273 +991,111 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
 
       {!forceDependencyOnly && activeTab === 'create' ? (
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
-        {/* <Text type="secondary">
+          {/* <Text type="secondary">
           Load repositories, select one, then read its pom.xml to plan the upgrade.
         </Text> */}
 
-        {/* Repo Selection Card */}
-        <Card type="inner" title="Select Repository">
-          <Space direction="vertical" size={12} style={{ width: '100%' }}>
-            <Select
-              showSearch
-              allowClear
-              placeholder={repos.length > 0 ? 'Select repository' : 'Open GitHub Access and Fetch Repo first'}
-              optionFilterProp="label"
-              value={selectedRepoId}
-              onChange={handleRepoDropdownChange}
-              options={repos.map((repo) => ({
-                value: String(repo.id),
-                label: repo.full_name,
-              }))}
-              style={{ width: '100%' }}
-              disabled={repos.length === 0}
-            />
+          {/* Repo Selection Card */}
+          <Card type="inner" title="Select Repository">
+            <Space direction="vertical" size={12} style={{ width: '100%' }}>
+              <Select
+                showSearch
+                allowClear
+                placeholder={repos.length > 0 ? 'Select repository' : 'Open GitHub Access and Fetch Repo first'}
+                optionFilterProp="label"
+                value={selectedRepoId}
+                onChange={handleRepoDropdownChange}
+                options={repos.map((repo) => ({
+                  value: String(repo.id),
+                  label: repo.full_name,
+                }))}
+                style={{ width: '100%' }}
+                disabled={repos.length === 0}
+              />
 
-            {plans.length > 0 && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', background: '#f0f5ff', borderRadius: '6px' }}>
-                <GithubOutlined />
-                <Text strong>{plans.length} repository card(s) added</Text>
-              </div>
-            )}
-          </Space>
-        </Card>
+              {plans.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', background: '#f0f5ff', borderRadius: '6px' }}>
+                  <GithubOutlined />
+                  <Text strong>{plans.length} repository card(s) added</Text>
+                </div>
+              )}
+            </Space>
+          </Card>
 
-        {plans.length > 0 && (
-          <Space direction="vertical" size={16} style={{ width: '100%' }}>
-            {plans.map((plan) => (
-              <Card
-                key={plan.repo.id}
-                type="inner"
-                title={
-                  <Space>
-                    <GithubOutlined />
-                    <Text>Upgrade Plan — <Text strong>{plan.repo.name}</Text></Text>
-                  </Space>
-                }
-                extra={
-                  <Button size="small" danger onClick={() => removePlan(plan.repo.id)}>
-                    Remove
-                  </Button>
-                }
-              >
-                <Space direction="vertical" size={16} style={{ width: '100%' }}>
-                  <Text type="secondary">{plan.repo.full_name}</Text>
+          {plans.length > 0 && (
+            <Space direction="vertical" size={16} style={{ width: '100%' }}>
+              {plans.map((plan) => (
+                <Card
+                  key={plan.repo.id}
+                  type="inner"
+                  title={
+                    <Space>
+                      <GithubOutlined />
+                      <Text>Upgrade Plan — <Text strong>{plan.repo.name}</Text></Text>
+                    </Space>
+                  }
+                  extra={
+                    <Button size="small" danger onClick={() => removePlan(plan.repo.id)}>
+                      Remove
+                    </Button>
+                  }
+                >
+                  <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                    <Text type="secondary">{plan.repo.full_name}</Text>
 
-                  <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
-                    <div>
-                      <Text strong style={{ display: 'block', marginBottom: 4 }}>
-                        <BranchesOutlined /> Branch
-                      </Text>
-                      <Select
-                        value={plan.branch}
-                        onChange={(value) => updatePlan(plan.repo.id, { branch: value })}
-                        options={(plan.branches || []).map((name) => ({ value: name, label: name }))}
-                        loading={plan.loadingBranches}
-                        showSearch
-                        optionFilterProp="label"
-                        style={{ width: 240 }}
-                        placeholder="Select branch"
-                        notFoundContent={plan.loadingBranches ? 'Loading branches...' : 'No branches'}
-                      />
+                    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 12, flexWrap: 'wrap' }}>
+                      <div>
+                        <Text strong style={{ display: 'block', marginBottom: 4 }}>
+                          <BranchesOutlined /> Branch
+                        </Text>
+                        <Select
+                          value={plan.branch}
+                          onChange={(value) => updatePlan(plan.repo.id, { branch: value })}
+                          options={(plan.branches || []).map((name) => ({ value: name, label: name }))}
+                          loading={plan.loadingBranches}
+                          showSearch
+                          optionFilterProp="label"
+                          style={{ width: 240 }}
+                          placeholder="Select branch"
+                          notFoundContent={plan.loadingBranches ? 'Loading branches...' : 'No branches'}
+                        />
+                      </div>
+
+                      <Button type="primary" onClick={() => handleReadPom(plan)} loading={plan.loadingPom}>
+                        Read pom.xml
+                      </Button>
                     </div>
 
-                    <Button type="primary" onClick={() => handleReadPom(plan)} loading={plan.loadingPom}>
-                      Read pom.xml
-                    </Button>
-                  </div>
+                    {plan.loadingPom && <Spin tip="Reading pom.xml..." />}
 
-                  {plan.loadingPom && <Spin tip="Reading pom.xml..." />}
+                    {plan.pomInfo && (
+                      <>
+                        <Divider style={{ margin: '4px 0' }} />
 
-                  {plan.pomInfo && (
-                    <>
-                      <Divider style={{ margin: '4px 0' }} />
-
-                      <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                        <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: 'repeat(2, minmax(220px, 1fr))',
-                            gap: 16,
-                            width: '100%',
-                          }}
-                        >
-                          <div>
-                            <Text strong style={{ display: 'block', marginBottom: 4 }}>Current Spring Boot Version</Text>
-                            <Input
-                              value={plan.pomInfo.springBootVersion || 'Not found'}
-                              readOnly
-                              style={{ width: '100%', background: '#fafafa' }}
-                            />
-                          </div>
-
-                          <div>
-                            <Text strong style={{ display: 'block', marginBottom: 4 }}>Target Spring Boot Version</Text>
-                            <Input
-                              value={plan.targetVersion}
-                              onChange={(e) => updatePlan(plan.repo.id, {
-                                targetVersion: e.target.value,
-                                preview: null,
-                                confirmPreview: false,
-                                branchPrepared: false,
-                                commitSha: '',
-                                prUrl: '',
-                                prNumber: '',
-                              })}
-                              placeholder="e.g. 3.3.2"
-                              style={{ width: '100%' }}
-                            />
-                          </div>
-                        </div>
-
-                        <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                          <Button onClick={() => handlePreviewChanges(plan)} loading={plan.loadingPreview} style={{ width: 'fit-content' }}>
-                            Preview Spring Boot Changes
-                          </Button>
-                        </Space>
-
-                        {plan.loadingPreview && <Spin tip="Building preview..." />}
-
-                        {plan.preview && (
-                          <Card size="small" title="Preview: Spring Boot Changes" style={{ background: '#fffbe6' }}>
-                            <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                              <Text>
-                                Total findings: <Text strong>{plan.preview.totalSpringBootFindings ?? 0}</Text>
-                              </Text>
-
-                              <Table
-                                size="small"
-                                rowKey={(row, idx) => `${row.filePath || 'pom'}-${row.line || idx}-${idx}`}
-                                pagination={false}
-                                dataSource={Array.isArray(plan.preview.pomSpringBootFindings) ? plan.preview.pomSpringBootFindings : []}
-                                columns={[
-                                  { title: 'File', dataIndex: 'filePath', key: 'filePath' },
-                                  {
-                                    title: 'Version Key',
-                                    dataIndex: 'field',
-                                    key: 'field',
-                                    width: 260,
-                                    render: (value) => toVersionKey(value),
-                                  },
-                                  { title: 'Line', dataIndex: 'line', key: 'line', width: 90 },
-                                  { title: 'Current', dataIndex: 'currentValue', key: 'currentValue' },
-                                  { title: 'New', dataIndex: 'newValue', key: 'newValue' },
-                                ]}
-                                locale={{ emptyText: 'No Spring Boot changes detected' }}
-                              />
-                            </Space>
-                          </Card>
-                        )}
-
-                        {plan.preview && (
-                          <Space direction="vertical" size={8} style={{ width: '100%' }}>
-                            <Checkbox
-                              checked={plan.confirmPreview}
-                              onChange={(e) => updatePlan(plan.repo.id, { confirmPreview: e.target.checked })}
-                            >
-                              I confirm previewed changes and want to update branch
-                            </Checkbox>
-                          </Space>
-                        )}
-
-                        <div>
-                          <Space size={16}>
-                            <Checkbox
-                              checked={plan.branchMode === 'new'}
-                              onChange={(e) => updatePlan(plan.repo.id, {
-                                branchMode: e.target.checked ? 'new' : '',
-                                preview: null,
-                                confirmPreview: false,
-                                branchPrepared: false,
-                                commitSha: '',
-                                prUrl: '',
-                                prNumber: '',
-                              })}
-                            >
-                              New Branch
-                            </Checkbox>
-                            <Checkbox
-                              checked={plan.branchMode === 'existing'}
-                              onChange={(e) => updatePlan(plan.repo.id, {
-                                branchMode: e.target.checked ? 'existing' : '',
-                                preview: null,
-                                confirmPreview: false,
-                                branchPrepared: false,
-                                commitSha: '',
-                                prUrl: '',
-                                prNumber: '',
-                              })}
-                            >
-                              Existing Branch
-                            </Checkbox>
-                          </Space>
-                        </div>
-
-                        {plan.branchMode === 'existing' ? (
-                          <div style={{ width: '100%' }}>
-                            <Text strong style={{ display: 'block', marginBottom: 4 }}>Existing Branch</Text>
-                            <Select
-                              value={plan.existingBranch}
-                              onChange={(value) => updatePlan(plan.repo.id, {
-                                existingBranch: value,
-                                preview: null,
-                                confirmPreview: false,
-                                branchPrepared: false,
-                                commitSha: '',
-                                prUrl: '',
-                                prNumber: '',
-                              })}
-                              options={(plan.branches || []).map((name) => ({ value: name, label: name }))}
-                              loading={plan.loadingBranches}
-                              showSearch
-                              optionFilterProp="label"
-                              placeholder="Select existing branch"
-                              style={{ width: '100%' }}
-                            />
-                          </div>
-                        ) : null}
-
-                        {plan.branchMode === 'new' ? (
+                        <Space direction="vertical" size={12} style={{ width: '100%' }}>
                           <div
                             style={{
                               display: 'grid',
-                              gridTemplateColumns: 'minmax(220px, 1fr) minmax(320px, 2fr)',
+                              gridTemplateColumns: 'repeat(2, minmax(220px, 1fr))',
                               gap: 16,
-                              alignItems: 'end',
                               width: '100%',
                             }}
                           >
                             <div>
-                              <Text strong style={{ display: 'block', marginBottom: 4 }}>Jira Ticket</Text>
+                              <Text strong style={{ display: 'block', marginBottom: 4 }}>Current Spring Boot Version</Text>
                               <Input
-                                value={plan.jiraTicket}
-                                onChange={(e) => {
-                                  const jiraTicket = e.target.value
-                                  updatePlan(plan.repo.id, {
-                                    jiraTicket,
-                                    branchName: buildBranchName(
-                                      plan.repo.name,
-                                      jiraTicket,
-                                      plan.targetVersion || plan.pomInfo.springBootVersion || ''
-                                    ),
-                                    preview: null,
-                                    confirmPreview: false,
-                                    branchPrepared: false,
-                                    commitSha: '',
-                                    prUrl: '',
-                                    prNumber: '',
-                                  })
-                                }}
-                                placeholder="e.g. PROJ-1234"
-                                style={{ width: '100%' }}
+                                value={plan.pomInfo.springBootVersion || 'Not found'}
+                                readOnly
+                                style={{ width: '100%', background: '#fafafa' }}
                               />
                             </div>
 
                             <div>
-                              <Text strong style={{ display: 'block', marginBottom: 4 }}>New Branch Name</Text>
+                              <Text strong style={{ display: 'block', marginBottom: 4 }}>Target Spring Boot Version</Text>
                               <Input
-                                value={plan.branchName}
+                                value={plan.targetVersion}
                                 onChange={(e) => updatePlan(plan.repo.id, {
-                                  branchName: e.target.value,
+                                  targetVersion: e.target.value,
                                   preview: null,
                                   confirmPreview: false,
                                   branchPrepared: false,
@@ -1265,42 +1103,204 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
                                   prUrl: '',
                                   prNumber: '',
                                 })}
-                                placeholder="e.g. feature/proj-1234/repo-sb-3.3.3"
+                                placeholder="e.g. 3.3.2"
                                 style={{ width: '100%' }}
                               />
                             </div>
                           </div>
-                        ) : null}
 
-                        <Space wrap size={10}>
-                          <Button type="primary" onClick={() => handleCreateBranch(plan)} loading={plan.applyingBranch} disabled={!plan.branchMode}>
-                            Create/Update Branch
-                          </Button>
-                          <Button onClick={() => handleCreatePr(plan)} loading={plan.creatingPr} disabled={!plan.branchMode || !plan.branchPrepared}>
-                            Create PR
-                          </Button>
+                          <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                            <Button onClick={() => handlePreviewChanges(plan)} loading={plan.loadingPreview} style={{ width: 'fit-content' }}>
+                              Preview Spring Boot Changes
+                            </Button>
+                          </Space>
+
+                          {plan.loadingPreview && <Spin tip="Building preview..." />}
+
+                          {plan.preview && (
+                            <Card size="small" title="Preview: Spring Boot Changes" style={{ background: '#fffbe6' }}>
+                              <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                                <Text>
+                                  Total findings: <Text strong>{plan.preview.totalSpringBootFindings ?? 0}</Text>
+                                </Text>
+
+                                <Table
+                                  size="small"
+                                  rowKey={(row, idx) => `${row.filePath || 'pom'}-${row.line || idx}-${idx}`}
+                                  pagination={false}
+                                  dataSource={Array.isArray(plan.preview.pomSpringBootFindings) ? plan.preview.pomSpringBootFindings : []}
+                                  columns={[
+                                    { title: 'File', dataIndex: 'filePath', key: 'filePath' },
+                                    {
+                                      title: 'Version Key',
+                                      dataIndex: 'field',
+                                      key: 'field',
+                                      width: 260,
+                                      render: (value) => toVersionKey(value),
+                                    },
+                                    { title: 'Line', dataIndex: 'line', key: 'line', width: 90 },
+                                    { title: 'Current', dataIndex: 'currentValue', key: 'currentValue' },
+                                    { title: 'New', dataIndex: 'newValue', key: 'newValue' },
+                                  ]}
+                                  locale={{ emptyText: 'No Spring Boot changes detected' }}
+                                />
+                              </Space>
+                            </Card>
+                          )}
+
+                          {plan.preview && (
+                            <Space direction="vertical" size={8} style={{ width: '100%' }}>
+                              <Checkbox
+                                checked={plan.confirmPreview}
+                                onChange={(e) => updatePlan(plan.repo.id, { confirmPreview: e.target.checked })}
+                              >
+                                I confirm previewed changes and want to update branch
+                              </Checkbox>
+                            </Space>
+                          )}
+
+                          <div>
+                            <Space size={16}>
+                              <Checkbox
+                                checked={plan.branchMode === 'new'}
+                                onChange={(e) => updatePlan(plan.repo.id, {
+                                  branchMode: e.target.checked ? 'new' : '',
+                                  preview: null,
+                                  confirmPreview: false,
+                                  branchPrepared: false,
+                                  commitSha: '',
+                                  prUrl: '',
+                                  prNumber: '',
+                                })}
+                              >
+                                New Branch
+                              </Checkbox>
+                              <Checkbox
+                                checked={plan.branchMode === 'existing'}
+                                onChange={(e) => updatePlan(plan.repo.id, {
+                                  branchMode: e.target.checked ? 'existing' : '',
+                                  preview: null,
+                                  confirmPreview: false,
+                                  branchPrepared: false,
+                                  commitSha: '',
+                                  prUrl: '',
+                                  prNumber: '',
+                                })}
+                              >
+                                Existing Branch
+                              </Checkbox>
+                            </Space>
+                          </div>
+
+                          {plan.branchMode === 'existing' ? (
+                            <div style={{ width: '100%' }}>
+                              <Text strong style={{ display: 'block', marginBottom: 4 }}>Existing Branch</Text>
+                              <Select
+                                value={plan.existingBranch}
+                                onChange={(value) => updatePlan(plan.repo.id, {
+                                  existingBranch: value,
+                                  preview: null,
+                                  confirmPreview: false,
+                                  branchPrepared: false,
+                                  commitSha: '',
+                                  prUrl: '',
+                                  prNumber: '',
+                                })}
+                                options={(plan.branches || []).map((name) => ({ value: name, label: name }))}
+                                loading={plan.loadingBranches}
+                                showSearch
+                                optionFilterProp="label"
+                                placeholder="Select existing branch"
+                                style={{ width: '100%' }}
+                              />
+                            </div>
+                          ) : null}
+
+                          {plan.branchMode === 'new' ? (
+                            <div
+                              style={{
+                                display: 'grid',
+                                gridTemplateColumns: 'minmax(220px, 1fr) minmax(320px, 2fr)',
+                                gap: 16,
+                                alignItems: 'end',
+                                width: '100%',
+                              }}
+                            >
+                              <div>
+                                <Text strong style={{ display: 'block', marginBottom: 4 }}>Jira Ticket</Text>
+                                <Input
+                                  value={plan.jiraTicket}
+                                  onChange={(e) => {
+                                    const jiraTicket = e.target.value
+                                    updatePlan(plan.repo.id, {
+                                      jiraTicket,
+                                      branchName: buildBranchName(
+                                        plan.repo.name,
+                                        jiraTicket,
+                                        plan.targetVersion || plan.pomInfo.springBootVersion || ''
+                                      ),
+                                      preview: null,
+                                      confirmPreview: false,
+                                      branchPrepared: false,
+                                      commitSha: '',
+                                      prUrl: '',
+                                      prNumber: '',
+                                    })
+                                  }}
+                                  placeholder="e.g. PROJ-1234"
+                                  style={{ width: '100%' }}
+                                />
+                              </div>
+
+                              <div>
+                                <Text strong style={{ display: 'block', marginBottom: 4 }}>New Branch Name</Text>
+                                <Input
+                                  value={plan.branchName}
+                                  onChange={(e) => updatePlan(plan.repo.id, {
+                                    branchName: e.target.value,
+                                    preview: null,
+                                    confirmPreview: false,
+                                    branchPrepared: false,
+                                    commitSha: '',
+                                    prUrl: '',
+                                    prNumber: '',
+                                  })}
+                                  placeholder="e.g. feature/proj-1234/repo-sb-3.3.3"
+                                  style={{ width: '100%' }}
+                                />
+                              </div>
+                            </div>
+                          ) : null}
+
+                          <Space wrap size={10}>
+                            <Button type="primary" onClick={() => handleCreateBranch(plan)} loading={plan.applyingBranch} disabled={!plan.branchMode}>
+                              Create/Update Branch
+                            </Button>
+                            <Button onClick={() => handleCreatePr(plan)} loading={plan.creatingPr} disabled={!plan.branchMode || !plan.branchPrepared}>
+                              Create PR
+                            </Button>
+                          </Space>
+
+                          {plan.branchPrepared ? (
+                            <Text type="secondary">
+                              Branch ready: <Text code>{getTargetBranchName(plan)}</Text>
+                              {plan.commitSha ? ` | Commit: ${plan.commitSha}` : ''}
+                            </Text>
+                          ) : null}
+
+                          {plan.prUrl && (
+                            <Button type="link" onClick={() => window.open(plan.prUrl, '_blank', 'noopener,noreferrer')} style={{ padding: 0, width: 'fit-content' }}>
+                              View PR #{plan.prNumber || ''}
+                            </Button>
+                          )}
                         </Space>
-
-                        {plan.branchPrepared ? (
-                          <Text type="secondary">
-                            Branch ready: <Text code>{getTargetBranchName(plan)}</Text>
-                            {plan.commitSha ? ` | Commit: ${plan.commitSha}` : ''}
-                          </Text>
-                        ) : null}
-
-                        {plan.prUrl && (
-                          <Button type="link" onClick={() => window.open(plan.prUrl, '_blank', 'noopener,noreferrer')} style={{ padding: 0, width: 'fit-content' }}>
-                            View PR #{plan.prNumber || ''}
-                          </Button>
-                        )}
-                      </Space>
-                    </>
-                  )}
-                </Space>
-              </Card>
-            ))}
-          </Space>
-        )}
+                      </>
+                    )}
+                  </Space>
+                </Card>
+              ))}
+            </Space>
+          )}
         </Space>
       ) : (
         <Space direction="vertical" size={16} style={{ width: '100%' }}>
@@ -1393,7 +1393,12 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
                     </Col>
                   </Row>
 
-                  <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid #f0f0f0', borderRadius: 8, padding: 10 }}>
+                  <div
+                    role="region"
+                    aria-label="Repository finder results"
+                    tabIndex={0}
+                    style={{ maxHeight: 80, overflowY: 'auto', border: '1px solid #f0f0f0', borderRadius: 8, padding: 6 }}
+                  >
                     {repoFinderFilteredOptions.length > 0 ? (
                       <Checkbox.Group
                         style={{ width: '100%' }}
@@ -1424,23 +1429,30 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
                   <Text strong style={{ display: 'block', marginBottom: 4 }}>
                     Repositories To Analyze
                   </Text>
-                  <Select
-                    mode="multiple"
-                    showSearch
-                    optionFilterProp="label"
-                    placeholder="Select repositories for pom dependency discovery"
-                    value={dependencyRepos}
-                    onSearch={(value) => setDependencyRepoSearch(value || '')}
-                    filterOption={(input, option) => String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())}
-                    onChange={(value) => {
-                      const sanitized = Array.isArray(value)
-                        ? value.map((item) => String(item || '').trim()).filter(Boolean)
-                        : []
-                      setDependencyRepos(sanitized)
-                    }}
-                    options={repoOptions}
-                    style={{ width: '100%' }}
-                  />
+                  <div
+                    role="region"
+                    aria-label="Selected repositories to analyze"
+                    tabIndex={0}
+                    style={{ maxHeight: 120, overflowY: 'auto' }}
+                  >
+                    <Select
+                      mode="multiple"
+                      showSearch
+                      optionFilterProp="label"
+                      placeholder="Select repositories for pom dependency discovery"
+                      value={dependencyRepos}
+                      onSearch={(value) => setDependencyRepoSearch(value || '')}
+                      filterOption={(input, option) => String(option?.label || '').toLowerCase().includes(String(input || '').toLowerCase())}
+                      onChange={(value) => {
+                        const sanitized = Array.isArray(value)
+                          ? value.map((item) => String(item || '').trim()).filter(Boolean)
+                          : []
+                        setDependencyRepos(sanitized)
+                      }}
+                      options={repoOptions}
+                      style={{ width: '100%' }}
+                    />
+                  </div>
                   <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                     <Button size="small" onClick={handleAddMatchedRepos} disabled={matchedDependencyRepoValues.length === 0}>
                       Add All Matched ({matchedDependencyRepoValues.length})
@@ -1541,82 +1553,82 @@ function SpringBootUpgradePage({ forceDependencyOnly = false } = {}) {
             </Col>
 
             {!forceDependencyOnly ? (
-            <Col xs={24} lg={10}>
-              <Card type="inner" title="HT Build Section">
-                <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                  <div>
-                    <Text strong>{selectedBuildTitle}</Text>
-                    <br />
-                    <Text type="secondary">
-                      {selectedParentTitle
-                        ? `Depends on: ${selectedParentTitle}`
-                        : 'Root build (no dependency)'}
-                    </Text>
-                  </div>
+              <Col xs={24} lg={10}>
+                <Card type="inner" title="HT Build Section">
+                  <Space direction="vertical" size={12} style={{ width: '100%' }}>
+                    <div>
+                      <Text strong>{selectedBuildTitle}</Text>
+                      <br />
+                      <Text type="secondary">
+                        {selectedParentTitle
+                          ? `Depends on: ${selectedParentTitle}`
+                          : 'Root build (no dependency)'}
+                      </Text>
+                    </div>
 
-                  <Divider style={{ margin: '8px 0' }} />
+                    <Divider style={{ margin: '8px 0' }} />
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <Text strong>Auto start after parent completion</Text>
-                    <Switch
-                      checked={selectedBuildState.autoStart}
-                      onChange={(checked) => {
-                        setBuildStates((prev) => ({
-                          ...prev,
-                          [selectedBuildNode]: {
-                            ...prev[selectedBuildNode],
-                            autoStart: checked,
-                          },
-                        }))
-                      }}
-                      disabled={!selectedParentKey}
-                    />
-                  </div>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text strong>Auto start after parent completion</Text>
+                      <Switch
+                        checked={selectedBuildState.autoStart}
+                        onChange={(checked) => {
+                          setBuildStates((prev) => ({
+                            ...prev,
+                            [selectedBuildNode]: {
+                              ...prev[selectedBuildNode],
+                              autoStart: checked,
+                            },
+                          }))
+                        }}
+                        disabled={!selectedParentKey}
+                      />
+                    </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
-                    <Button
-                      type="primary"
-                      icon={<PlayCircleOutlined />}
-                      onClick={() => startBuild(selectedBuildNode)}
-                      disabled={selectedBuildState.status !== 'idle' || !canStartBuild(selectedBuildNode)}
-                    >
-                      Start Build
-                    </Button>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                      <Button
+                        type="primary"
+                        icon={<PlayCircleOutlined />}
+                        onClick={() => startBuild(selectedBuildNode)}
+                        disabled={selectedBuildState.status !== 'idle' || !canStartBuild(selectedBuildNode)}
+                      >
+                        Start Build
+                      </Button>
 
-                    <Button
-                      onClick={() => startEligibleSiblings(selectedBuildNode)}
-                      disabled={!selectedParentKey}
-                    >
-                      Start Eligible Siblings
-                    </Button>
+                      <Button
+                        onClick={() => startEligibleSiblings(selectedBuildNode)}
+                        disabled={!selectedParentKey}
+                      >
+                        Start Eligible Siblings
+                      </Button>
 
-                    {selectedBuildState.status === 'completed' ? (
-                      <Tag color="success">Checked</Tag>
-                    ) : selectedBuildState.status === 'running' ? (
-                      <Tag color="processing">Running</Tag>
+                      {selectedBuildState.status === 'completed' ? (
+                        <Tag color="success">Checked</Tag>
+                      ) : selectedBuildState.status === 'running' ? (
+                        <Tag color="processing">Running</Tag>
+                      ) : (
+                        <Tag>Pending</Tag>
+                      )}
+                    </div>
+
+                    {!canStartBuild(selectedBuildNode) && selectedParentTitle ? (
+                      <Text type="secondary">This build will unlock after {selectedParentTitle} is completed.</Text>
+                    ) : null}
+
+                    {selectedBuildState.completedAt ? (
+                      <Text type="secondary">Completed at: {new Date(selectedBuildState.completedAt).toLocaleString()}</Text>
+                    ) : null}
+
+                    {Array.isArray(dependencyChildMap[selectedBuildNode]) && dependencyChildMap[selectedBuildNode].length > 0 ? (
+                      <Text type="secondary">
+                        Dependents: {dependencyChildMap[selectedBuildNode].map((key) => dependencyTitleMap[key] || key).join(', ')}
+                      </Text>
                     ) : (
-                      <Tag>Pending</Tag>
+                      <Text type="secondary">No dependent builds under this node.</Text>
                     )}
-                  </div>
-
-                  {!canStartBuild(selectedBuildNode) && selectedParentTitle ? (
-                    <Text type="secondary">This build will unlock after {selectedParentTitle} is completed.</Text>
-                  ) : null}
-
-                  {selectedBuildState.completedAt ? (
-                    <Text type="secondary">Completed at: {new Date(selectedBuildState.completedAt).toLocaleString()}</Text>
-                  ) : null}
-
-                  {Array.isArray(dependencyChildMap[selectedBuildNode]) && dependencyChildMap[selectedBuildNode].length > 0 ? (
-                    <Text type="secondary">
-                      Dependents: {dependencyChildMap[selectedBuildNode].map((key) => dependencyTitleMap[key] || key).join(', ')}
-                    </Text>
-                  ) : (
-                    <Text type="secondary">No dependent builds under this node.</Text>
-                  )}
-                </Space>
-              </Card>
-            </Col>
+                  </Space>
+                </Card>
+              </Col>
             ) : null}
           </Row>
 
