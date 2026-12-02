@@ -76,7 +76,7 @@ function ReleaseCutPage() {
                     const parsed = JSON.parse(raw)
                     if (Array.isArray(parsed.plans) && isMounted) {
                         setPlans(parsed.plans.map((plan) => (
-                            plan.preview && !Array.isArray(plan.preview.dockerBranchFindings)
+                            plan.preview && (!Array.isArray(plan.preview.dockerBranchFindings) || plan.preview.pomSourceBranch !== 'master')
                                 ? { ...plan, preview: null, confirmReleaseCut: false }
                                 : plan
                         )))
@@ -483,7 +483,10 @@ function ReleaseCutPage() {
                                                                     SNAPSHOT findings: <Text strong>{plan.preview.totalSnapshotFindings ?? 0}</Text>
                                                                 </Text>
 
-                                                                <Text strong>pom.xml findings</Text>
+                                                                <Text strong>pom.xml findings (from {plan.preview.pomSourceBranch})</Text>
+                                                                <Text type="secondary">
+                                                                    The selected branch determines the release version. POM and Docker changes are previewed from master, the cut branch source.
+                                                                </Text>
                                                                 <Table
                                                                     size="small"
                                                                     rowKey={(row, idx) => `pom-${idx}`}

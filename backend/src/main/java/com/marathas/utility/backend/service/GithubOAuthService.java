@@ -25,6 +25,7 @@ import java.util.regex.Pattern;
 import java.util.function.Supplier;
 
 import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
 import javax.xml.transform.OutputKeys;
 import javax.xml.transform.Transformer;
 import javax.xml.transform.TransformerFactory;
@@ -44,6 +45,7 @@ import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.Node;
 import org.w3c.dom.NodeList;
+import org.xml.sax.SAXException;
 import org.yaml.snakeyaml.Yaml;
 import org.yaml.snakeyaml.error.YAMLException;
 import org.yaml.snakeyaml.nodes.MappingNode;
@@ -1173,13 +1175,14 @@ public class GithubOAuthService {
         String currentVersion = requireValue(versionInfo.get("snapshotVersion"), "projectVersion");
         String releaseVersion = stripSnapshotSuffix(currentVersion);
 
-        List<PomFile> sourcePomFiles = fetchAllPomFiles(owner, repo, sourcePomFile.branch());
+        List<PomFile> sourcePomFiles = fetchAllPomFiles(owner, repo, "master");
         if (sourcePomFiles.isEmpty()) {
-            sourcePomFiles.add(sourcePomFile);
+            throw new ResponseStatusException(NOT_FOUND, "No POM files found on release cut base branch master");
         }
         List<Map<String, String>> pomSnapshotFindings = new ArrayList<>();
         for (PomFile pomFile : sourcePomFiles) {
-            pomSnapshotFindings.addAll(findPomSnapshotFindings(pomFile.path(), pomFile.content()));
+            pomSnapshotFindings.addAll(findPomSnapshotFindings(pomFile.path(), pomFile.content(),
+                    pomFile.path().equals(sourcePomFile.path()) ? releaseVersion : null));
         }
 
         String dockerWorkflowPath = ".github/workflows/Docker.yml";
@@ -1206,6 +1209,7 @@ public class GithubOAuthService {
         result.put("releaseBranch", "release/" + releaseVersion);
         result.put("pomPath", sourcePomFile.path());
         result.put("pomFilesScanned", sourcePomFiles.size());
+        result.put("pomSourceBranch", "master");
         result.put("dockerWorkflowPath", dockerWorkflowPath);
         result.put("pomSnapshotFindings", pomSnapshotFindings);
         result.put("dockerSnapshotFindings", dockerSnapshotFindings);
@@ -1546,7 +1550,7 @@ public class GithubOAuthService {
         }
     }
 
-    private String removeSnapshotSuffixesFromPom(String pomXml) {
+    String removeSnapshotSuffixesFromPom(String pomXml) {
         String withoutVersionSnapshots = removeSnapshotFromVersionTags(pomXml);
         return removeSnapshotFromPropertiesBlock(withoutVersionSnapshots);
     }
@@ -1580,11 +1584,18 @@ public class GithubOAuthService {
     private String removeSnapshotFromPropertiesBlock(String xml) {
         Pattern propertiesPattern = Pattern.compile("(?s)<properties>(.*?)</properties>");
         Matcher propertiesMatcher = propertiesPattern.matcher(xml);
-        if (!propertiesMatcher.find()) {
-            return xml;
+        StringBuilder result = new StringBuilder();
+        int lastIndex = 0;
+        while (propertiesMatcher.find()) {
+            result.append(xml, lastIndex, propertiesMatcher.start(1));
+            result.append(removeSnapshotFromPropertyValues(propertiesMatcher.group(1)));
+            lastIndex = propertiesMatcher.end(1);
         }
+        result.append(xml.substring(lastIndex));
+        return result.toString();
+    }
 
-        String propertiesContent = propertiesMatcher.group(1);
+    private String removeSnapshotFromPropertyValues(String propertiesContent) {
         Pattern propertyPattern = Pattern.compile("(?s)<([a-zA-Z0-9_.-]+)>(.*?)</\\1>");
         Matcher propertyMatcher = propertyPattern.matcher(propertiesContent);
 
@@ -1613,12 +1624,10 @@ public class GithubOAuthService {
 
         updatedProperties.append(propertiesContent.substring(lastIndex));
 
-        return xml.substring(0, propertiesMatcher.start(1))
-                + updatedProperties
-                + xml.substring(propertiesMatcher.end(1));
+        return updatedProperties.toString();
     }
 
-    private List<Map<String, String>> findPomSnapshotFindings(String pomPath, String pomXml) {
+    List<Map<String, String>> findPomSnapshotFindings(String pomPath, String pomXml, String targetProjectVersion) {
         List<Map<String, String>> findings = new ArrayList<>();
 
         try {
@@ -1628,6 +1637,8 @@ public class GithubOAuthService {
             doc.getDocumentElement().normalize();
 
             Node projectVersionNode = findProjectVersionNode(doc);
+            String projectVersionProperty = projectVersionNode == null
+                    ? null : extractPropertyName(projectVersionNode.getTextContent().trim());
             if (projectVersionNode != null) {
                 String value = projectVersionNode.getTextContent().trim();
                 if (value.contains("-SNAPSHOT")) {
@@ -1676,8 +1687,8 @@ public class GithubOAuthService {
             }
 
             NodeList propertiesNodes = doc.getElementsByTagName("properties");
-            if (propertiesNodes.getLength() > 0) {
-                NodeList children = propertiesNodes.item(0).getChildNodes();
+            for (int block = 0; block < propertiesNodes.getLength(); block++) {
+                NodeList children = propertiesNodes.item(block).getChildNodes();
                 for (int i = 0; i < children.getLength(); i++) {
                     Node node = children.item(i);
                     if (node.getNodeType() != Node.ELEMENT_NODE) {
@@ -1693,18 +1704,17 @@ public class GithubOAuthService {
                     findings.add(buildSnapshotFinding(pomPath, pomXml, key, value));
                 }
             }
-        } catch (Exception e) {
-            // Fallback to regex parsing so preview still works for malformed XML.
-            Pattern versionPattern = Pattern.compile("(?s)<version>(.*?)</version>");
-            Matcher versionMatcher = versionPattern.matcher(pomXml);
-            while (versionMatcher.find()) {
-                String value = versionMatcher.group(1).trim();
-                if (!value.contains("-SNAPSHOT")) {
-                    continue;
+            if (targetProjectVersion != null) {
+                for (Map<String, String> finding : findings) {
+                    String field = finding.get("field");
+                    if ("project.version".equals(field)
+                            || (projectVersionProperty != null && ("property:" + projectVersionProperty).equals(field))) {
+                        finding.put("newValue", targetProjectVersion);
+                    }
                 }
-
-                findings.add(buildSnapshotFinding(pomPath, pomXml, "project/dependency version", value));
             }
+        } catch (SAXException | IOException | ParserConfigurationException e) {
+            throw new ResponseStatusException(BAD_REQUEST, "Cannot preview SNAPSHOT changes in " + pomPath + ": invalid POM XML", e);
         }
 
         return findings;
