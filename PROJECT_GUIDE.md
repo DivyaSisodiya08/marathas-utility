@@ -209,11 +209,13 @@ This workflow creates or updates a permanent `release/<version>` branch and a ve
 
 1. Select a repository and its source/feature branch.
 2. Enter the release version, optional Jira ticket, and release-cut branch details.
-3. Select **Preview Release Changes** and review the POM, Docker version, and branch-filter findings. The Docker workflow preview reads from `master`, the base of the cut branch.
+3. Select **Preview Release Changes** and review the POM, Docker version, and branch-filter findings. Both POM and Docker workflow findings read from `master`, the base of the cut branch. The selected source branch determines the release version; properties that exist only on that selected branch are not included in the cut.
 4. Check the confirmation box only after reviewing the preview, then select **Run Release Cut**.
 5. Review the result and PR link.
 
 This workflow uses the entered cut-branch name and adds a unique suffix if that branch already exists. The result shows the branch actually created. It writes branches and changes to GitHub; verify the repository and branch before running it.
+
+SNAPSHOT property values are previewed and removed from every POM properties block, including profiles. Invalid POM XML stops preview generation rather than returning an incomplete list of changes.
 
 ### Jenkins Deploy
 
