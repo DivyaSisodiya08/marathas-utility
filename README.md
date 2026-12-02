@@ -5,6 +5,8 @@ This workspace now has:
 - React + Vite frontend
 - Spring Boot backend for GitHub OAuth and repository APIs
 
+For setup instructions and end-user workflows, see [PROJECT_GUIDE.md](PROJECT_GUIDE.md).
+
 ## Project structure
 
 - Frontend: [src](src)

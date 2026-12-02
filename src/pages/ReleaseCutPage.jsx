@@ -75,7 +75,11 @@ function ReleaseCutPage() {
                 if (raw) {
                     const parsed = JSON.parse(raw)
                     if (Array.isArray(parsed.plans) && isMounted) {
-                        setPlans(parsed.plans)
+                        setPlans(parsed.plans.map((plan) => (
+                            plan.preview && !Array.isArray(plan.preview.dockerBranchFindings)
+                                ? { ...plan, preview: null, confirmReleaseCut: false }
+                                : plan
+                        )))
                     }
                 }
             } catch {
@@ -342,34 +346,36 @@ function ReleaseCutPage() {
                     type="info"
                     showIcon
                     message="Release Cut Automation"
-                    description="Creates permanent release/<version> branch, creates a version-cut branch, removes -SNAPSHOT from pom/dependencies, updates Docker workflow version, and opens PR against release branch."
+                    description="Creates permanent release/<version> branch, creates a version-cut branch, removes -SNAPSHOT from pom/dependencies, updates Docker workflow version and push/pull request branch filters, and opens PR against release branch."
                 />
 
                 <Card type="inner" title="Select Repository">
                     <Space direction="vertical" size={12} style={{ width: '100%' }}>
-                        {repos.length > 0 && (
-                            <>
-                                <Select
-                                    showSearch
-                                    allowClear
-                                    placeholder="Select repository"
-                                    optionFilterProp="label"
-                                    value={selectedRepoId}
-                                    onChange={handleRepoDropdownChange}
-                                    options={repos.map((repo) => ({
-                                        value: String(repo.id),
-                                        label: repo.full_name,
-                                    }))}
-                                    style={{ width: '100%' }}
-                                />
-
-                                {plans.length > 0 && (
-                                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', background: '#f6ffed', borderRadius: '6px' }}>
-                                        <RocketOutlined />
-                                        <Text strong>{plans.length} release plan(s) added</Text>
-                                    </div>
-                                )}
-                            </>
+                        <Select
+                            showSearch
+                            allowClear
+                            placeholder={repos.length > 0 ? 'Select repository' : 'Fetch repositories to get started'}
+                            optionFilterProp="label"
+                            value={selectedRepoId}
+                            onChange={handleRepoDropdownChange}
+                            options={repos.map((repo) => ({
+                                value: String(repo.id),
+                                label: repo.full_name,
+                            }))}
+                            disabled={repos.length === 0 || loadingRepos}
+                            style={{ width: '100%' }}
+                        />
+                        <Button icon={<GithubOutlined />} onClick={loadRepositories} loading={loadingRepos}>
+                            Fetch Repositories
+                        </Button>
+                        {repos.length === 0 && !loadingRepos && (
+                            <Text type="secondary">No repositories loaded. Connect GitHub Access and fetch repositories.</Text>
+                        )}
+                        {plans.length > 0 && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 12px', background: '#f6ffed', borderRadius: '6px' }}>
+                                <RocketOutlined />
+                                <Text strong>{plans.length} release plan(s) added</Text>
+                            </div>
                         )}
                     </Space>
                 </Card>
@@ -408,7 +414,9 @@ function ReleaseCutPage() {
                                                 </Text>
                                                 <Select
                                                     value={plan.branch}
-                                                    onChange={(value) => updatePlan(plan.repo.id, { branch: value })}
+                                                    onChange={(value) => updatePlan(plan.repo.id, {
+                                                        branch: value, pomInfo: null, preview: null, confirmReleaseCut: false, result: null,
+                                                    })}
                                                     options={(plan.branches || []).map((name) => ({ value: name, label: name }))}
                                                     loading={plan.loadingBranches}
                                                     showSearch
@@ -463,16 +471,16 @@ function ReleaseCutPage() {
                                                     />
 
                                                     <Button onClick={() => handlePreviewChanges(plan)} loading={plan.loadingPreview}>
-                                                        Preview SNAPSHOT Changes
+                                                        Preview Release Changes
                                                     </Button>
 
                                                     {plan.loadingPreview && <Spin tip="Building preview..." />}
 
                                                     {plan.preview && (
-                                                        <Card size="small" title="Preview: SNAPSHOT Changes" style={{ background: '#fffbe6' }}>
+                                                        <Card size="small" title="Preview: Release Changes" style={{ background: '#fffbe6' }}>
                                                             <Space direction="vertical" size={12} style={{ width: '100%' }}>
                                                                 <Text>
-                                                                    Total findings: <Text strong>{plan.preview.totalSnapshotFindings ?? 0}</Text>
+                                                                    SNAPSHOT findings: <Text strong>{plan.preview.totalSnapshotFindings ?? 0}</Text>
                                                                 </Text>
 
                                                                 <Text strong>pom.xml findings</Text>
@@ -517,6 +525,25 @@ function ReleaseCutPage() {
                                                                     locale={{ emptyText: 'No VERSION_TAG SNAPSHOT in .github/workflows/Docker.yml' }}
                                                                 />
 
+                                                                <Text strong>Docker.yml push and pull request branch filters (from {plan.preview.dockerWorkflowSourceBranch})</Text>
+                                                                {plan.preview.dockerWorkflowMissing && (
+                                                                    <Alert type="warning" showIcon message="Docker workflow not found on master; the release cut cannot update it." />
+                                                                )}
+                                                                <Table
+                                                                    size="small"
+                                                                    rowKey={(row, idx) => `branch-${idx}`}
+                                                                    pagination={false}
+                                                                    dataSource={plan.preview.dockerBranchFindings || []}
+                                                                    columns={[
+                                                                        { title: 'File', dataIndex: 'filePath', key: 'filePath' },
+                                                                        { title: 'Line', dataIndex: 'line', key: 'line' },
+                                                                        { title: 'Trigger', dataIndex: 'field', key: 'field' },
+                                                                        { title: 'Current', dataIndex: 'currentValue', key: 'currentValue' },
+                                                                        { title: 'New', dataIndex: 'newValue', key: 'newValue' },
+                                                                    ]}
+                                                                    locale={{ emptyText: 'No master branch filters to update' }}
+                                                                />
+
                                                                 <Checkbox
                                                                     checked={plan.confirmReleaseCut}
                                                                     onChange={(e) => updatePlan(plan.repo.id, { confirmReleaseCut: e.target.checked })}
@@ -543,6 +570,12 @@ function ReleaseCutPage() {
                                                                 <Text>
                                                                     Release branch: <Text strong>{plan.result.releaseBranch || '-'}</Text>
                                                                 </Text>
+                                                                <Text>
+                                                                    Cut branch: <Text strong>{plan.result.releaseCutBranch || '-'}</Text>
+                                                                </Text>
+                                                                {plan.result.requestedReleaseCutBranch && plan.result.releaseCutBranch !== plan.result.requestedReleaseCutBranch && (
+                                                                    <Text type="warning">The requested cut branch already existed or a retry was needed, so a new branch name was used.</Text>
+                                                                )}
                                                                 <Text>
                                                                     Version cut PR: {plan.result.prUrl ? <Link href={plan.result.prUrl} target="_blank">{plan.result.prUrl}</Link> : '-'}
                                                                 </Text>

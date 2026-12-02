@@ -53,7 +53,14 @@ public class JenkinsService {
     }
 
     public List<Map<String, String>> fetchJobs(String jobPath, boolean recursive) {
-        String normalizedJobPath = normalizeJobPath(jobPath, true);
+        return fetchJobsAtPath(normalizeJobPath(jobPath, true), recursive);
+    }
+
+    public List<Map<String, String>> fetchJobsFromRoot(boolean recursive) {
+        return fetchJobsAtPath("", recursive);
+    }
+
+    private List<Map<String, String>> fetchJobsAtPath(String normalizedJobPath, boolean recursive) {
         JsonNode response = getJson(buildJobApiUrl(normalizedJobPath));
         if (response == null) {
             return new ArrayList<>();
@@ -68,7 +75,7 @@ public class JenkinsService {
             }
         }
         if (directJobs.isEmpty()) {
-            return buildLeafFallback(response, normalizedJobPath);
+            return normalizedJobPath.isEmpty() ? new ArrayList<>() : buildLeafFallback(response, normalizedJobPath);
         }
 
         List<Map<String, String>> jobs = new ArrayList<>();
@@ -98,12 +105,16 @@ public class JenkinsService {
         while (!queue.isEmpty()) {
             String currentPath = queue.poll();
             JsonNode node = getJsonOrNull(buildJobApiUrl(currentPath), currentPath);
+            boolean usedRawApi = node == null;
+            if (usedRawApi) {
+                node = getJsonOrNull(buildRawJobApiUrl(currentPath), currentPath);
+            }
             if (node == null) {
                 continue;
             }
 
             List<Map<String, String>> currentChildren = extractJobs(node);
-            if (currentChildren.isEmpty()) {
+            if (currentChildren.isEmpty() && !usedRawApi) {
                 JsonNode rawNode = getJsonOrNull(buildRawJobApiUrl(currentPath), currentPath);
                 if (rawNode != null) {
                     currentChildren = extractJobs(rawNode);
@@ -247,7 +258,7 @@ public class JenkinsService {
     private JsonNode getJson(String url) {
         try {
             return restClient.get()
-                    .uri(Objects.requireNonNull(url))
+                    .uri(URI.create(Objects.requireNonNull(url)))
                     .headers(this::applyAuthHeaders)
                     .retrieve()
                     .body(JsonNode.class);
@@ -277,7 +288,7 @@ public class JenkinsService {
             }
 
             if (status == BAD_GATEWAY.value()) {
-                log.warn("Skipping Jenkins job path {} because Jenkins API returned an error", jobPath);
+                log.warn("Jenkins request failed for job path {}: {}", jobPath, e.getReason());
                 return null;
             }
 
@@ -445,6 +456,9 @@ public class JenkinsService {
             return "unknown";
         }
         String normalized = value.toLowerCase(Locale.ROOT);
+        if (normalized.endsWith("_anime")) {
+            return "running";
+        }
         if (normalized.startsWith("blue")) {
             return "success";
         }
@@ -456,9 +470,6 @@ public class JenkinsService {
         }
         if (normalized.startsWith("disabled")) {
             return "disabled";
-        }
-        if (normalized.endsWith("_anime")) {
-            return "running";
         }
         return normalized;
     }
